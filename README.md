@@ -75,7 +75,7 @@ agent_gateway:
 Only list an app under `dependencies` when it exists in your configuration, otherwise apps can fail to start.
 
 4. Name the gateway in the app that asks. For ElectricalManagement that is `agent_gateway: agent_gateway`, and the same name under `dependencies`.
-5. Tell the **agent** what matters to you, for example when it may wake you. The gateway has no setting for this: it sends the question and the reply format, nothing else.
+5. Tell the **agent** what matters to you, for example when it may wake you. The gateway has no setting for this: it sends the question and the reply format, nothing else. An agent often decides from the question alone, so say it when it must look somewhere first, for example: "When an app asks about `charge_error`, check my calendar for tomorrow before you decide."
 6. Read the answers in the log. Remove `dry_run` when you trust them.
 
 ---

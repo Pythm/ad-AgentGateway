@@ -43,7 +43,7 @@ Unknown keys are ignored. An invalid value stops the app with one ERROR that nam
 - Never write the API key in the YAML, in the chat or in a log. It goes in `secrets.yaml`, and the user puts it there.
 - Start with `dry_run`. Remove it only when the user says so.
 - Add `dependencies` only for apps that exist in the configuration.
-- Standing instructions ("do not wake me on weekends") belong in the agent, not in this app. There is no key for them.
+- Standing instructions ("do not wake me on weekends") belong in the agent, not in this app. There is no key for them. Without them the agent often answers from the question alone and does not open a calendar or other tools.
 - Check the log after a change: `Agent gateway <version> is ready.` and no ERROR.
 
 ## Behaviour to know, do not "fix"
