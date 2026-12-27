@@ -10,7 +10,7 @@ An app sends a question with the choices it accepts. The gateway asks your agent
 
 Example: [ElectricalManagement](https://github.com/Pythm/ad-ElectricalManagement) sees that a car does not start to charge in the middle of the night. The agent can look in your calendar and decide if this is worth a critical notification, a normal one, or none. [ModeManagement](https://github.com/Pythm/ad-ModeManagement) 0.4.0 or later can ask if a triggered alarm sensor, or a door that did not lock, is critical.
 
-An app can also send a question in free text and get a text back. [`ask_agent`](https://github.com/Pythm/Pythm_AppdaemonApps#ask_agent) in Pythm_AppdaemonApps does this with a button and a text field in Home Assistant.
+An app can also send a question in free text and get a text back. [`ask_agent`](https://github.com/Pythm/Pythm_AppdaemonApps#ask_agent) in Pythm_AppdaemonApps does this with a button and a text field in Home Assistant. It is also an easy way to test that the gateway reaches your agent.
 
 The gateway does nothing by itself. You need an app that uses it, and an agent with an OpenAI-compatible API (`/v1/chat/completions`), for example [Hermes Agent](https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server). A plain model server works too, but it only knows what the app sends.
 
