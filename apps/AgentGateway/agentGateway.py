@@ -1,4 +1,5 @@
-"""AgentGateway: lets other AppDaemon apps ask an AI agent to choose between the options they offer.
+"""AgentGateway: lets other AppDaemon apps ask an AI agent to choose between the options they offer, or to
+    answer a question in free text.
 
     The gateway asks the agent over an OpenAI-compatible API, validates the answer and gives it back to the
     app. The app acts on it, never the gateway. Without a valid answer the app gets its own default.
@@ -23,7 +24,8 @@ from appdaemon import adbase as ad
 from pydantic import ValidationError
 
 from agentGateway_answer import (
-    SYSTEM_PROMPT, AnswerError, build_user_message, check_request, one_line, parse_answer, read_completion,
+    SYSTEM_PROMPT, AnswerError, build_ask_prompt, build_user_message, check_ask, check_request, one_line,
+    parse_answer, parse_text, read_completion,
 )
 from agentGateway_config import KNOWN_OPTIONS, AgentGatewayConfig, describe_errors
 
@@ -38,18 +40,24 @@ class Question:
     """ One question from an app, until it has its answer. """
     request_id: str
     source: str
-    kind: str
-    choices: list
-    default: str
+    kind: str | None                # None for ask()
+    choices: list | None            # None for ask(): the answer is free text
+    default: str | None
     values: dict | None
+    system_message: str
     user_message: str
     timeout: float
     callback: Callable | None       # None when the app has its decision
     started: float = 0.0
     timer: Any = None
 
+    @property
+    def fallback(self) -> str:
+        """ What the app gets without a valid answer, for the log. """
+        return 'no answer' if self.choices is None else f'{self.default} (default)'
+
     def __str__(self) -> str:
-        return f"{self.source} asked '{self.kind}'"
+        return f"{self.source} asked a question" if self.choices is None else f"{self.source} asked '{self.kind}'"
 
     __repr__ = __str__
 
@@ -116,7 +124,7 @@ class AgentCall:
 
 
 class AgentGateway(ad.ADBase):
-    """ Apps call request(). Everything after that runs in this app's own thread, except the HTTP calls. """
+    """ Apps call request() or ask(). Everything after that runs in this app's own thread, except the HTTP calls. """
 
     def initialize(self) -> None:
         self.ADapi = self.get_ad_api()
@@ -175,21 +183,50 @@ class AgentGateway(ad.ADBase):
         check_request(source, kind, context, choices, default, values)
         if not callable(callback):
             raise ValueError("callback must be callable")
-        timeout = self.cfg.timeout_minutes * 60
-        if timeout_seconds is not None:
-            if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)) \
-                    or not timeout_seconds > 0:
-                raise ValueError("timeout_seconds must be a number above 0")
-            timeout = min(timeout, timeout_seconds)
+        timeout = self._timeout(timeout_seconds)
         request_id = uuid.uuid4().hex
         user_message = build_user_message(request_id, source, kind, context, choices, default, values)
         question = Question(
             request_id=request_id, source=source, kind=kind, choices=list(choices), default=default,
             # The same snapshot as the agent gets, so later changes in the caller's dict do not matter
-            values=json.loads(user_message)['values'], user_message=user_message, timeout=timeout,
+            values=json.loads(user_message)['values'], system_message=SYSTEM_PROMPT,
+            user_message=user_message, timeout=timeout, callback=callback,
+        )
+        self.ADapi.run_in(self._start, 0, question=question)
+
+    def ask(self, source: str, text: str, callback: Callable, max_length: int | None = None,
+            timeout_seconds: float | None = None) -> None:
+        """ Send a question in free text, for example one a person wrote. Returns at once.
+
+            callback(answer, extra) is called once, in the gateway's thread like for request(). `answer` is the
+            text from the agent, or None without one. `extra` has `answered`, and `reason` when there is no answer.
+
+            max_length: the agent is asked to keep the answer shorter than this. It can still be longer, and is
+            not cut here.
+            timeout_seconds and the exceptions are the same as for request().
+        """
+        if not getattr(self, '_running', False):
+            raise RuntimeError("the agent gateway is not running")
+        check_ask(source, text, max_length)
+        if not callable(callback):
+            raise ValueError("callback must be callable")
+        timeout = self._timeout(timeout_seconds)
+        request_id = uuid.uuid4().hex
+        question = Question(
+            request_id=request_id, source=source, kind=None, choices=None, default=None, values=None,
+            system_message=build_ask_prompt(request_id, max_length), user_message=text.strip(), timeout=timeout,
             callback=callback,
         )
         self.ADapi.run_in(self._start, 0, question=question)
+
+    def _timeout(self, timeout_seconds: float | None) -> float:
+        timeout = self.cfg.timeout_minutes * 60
+        if timeout_seconds is None:
+            return timeout
+        if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)) \
+                or not timeout_seconds > 0:
+            raise ValueError("timeout_seconds must be a number above 0")
+        return min(timeout, timeout_seconds)
 
     # -------------------------------------------------------------------------------------- request flow
 
@@ -217,7 +254,7 @@ class AgentGateway(ad.ADBase):
                 'model': self.cfg.model,
                 'stream': False,
                 'messages': [
-                    {'role': 'system', 'content': SYSTEM_PROMPT},
+                    {'role': 'system', 'content': question.system_message},
                     {'role': 'user', 'content': question.user_message},
                 ],
             }).encode()
@@ -247,7 +284,10 @@ class AgentGateway(ad.ADBase):
                 self._finish(question, error=result['error'])
             else:
                 try:
-                    decision, extra = parse_answer(result['content'], question.choices, question.values)
+                    if question.choices is None:
+                        decision, extra = parse_text(result['content']), {}
+                    else:
+                        decision, extra = parse_answer(result['content'], question.choices, question.values)
                 except AnswerError as e:
                     self._finish(question, error=str(e))
                 else:
@@ -277,14 +317,17 @@ class AgentGateway(ad.ADBase):
         if error is not None:
             error = self._without_key(error)
             self._reply(question, question.default, {'answered': False, 'reason': error})
-            self.ADapi.log(f"{prefix}{question}: {question.default} (default) after {seconds} s. "
+            self.ADapi.log(f"{prefix}{question}: {question.fallback} after {seconds} s. "
                            f"No valid answer: {error}", level='WARNING')
             self._count_failure(error)
             return
 
         self._reply(question, decision, dict(extra, answered=True))
-        text = f"would have chosen {decision}" if self.cfg.dry_run else decision
-        line = f"{prefix}{question}: {text} after {seconds} s. Reason: {extra.get('reason', 'none given')}"
+        if question.choices is None:
+            line = f"{prefix}{question}: answered after {seconds} s. Answer: {one_line(decision, 1000)}"
+        else:
+            text = f"would have chosen {decision}" if self.cfg.dry_run else decision
+            line = f"{prefix}{question}: {text} after {seconds} s. Reason: {extra.get('reason', 'none given')}"
         if 'values' in extra:
             line += f" Values: {extra['values']}"
         if 'message' in extra:
@@ -293,7 +336,7 @@ class AgentGateway(ad.ADBase):
         self._failures = 0
         self._failures_notified = False
 
-    def _reply(self, question: Question, decision: str, extra: dict) -> None:
+    def _reply(self, question: Question, decision: str | None, extra: dict) -> None:
         """ Gives the app its decision, once. """
         callback, question.callback = question.callback, None
         if callback is None:
@@ -321,7 +364,7 @@ class AgentGateway(ad.ADBase):
 
         limit = self.cfg.max_requests_per_day
         self._reply(question, question.default, {'answered': False, 'reason': 'daily limit reached'})
-        self.ADapi.log(f"{question}: {question.default} (default). The daily limit of {limit} questions is reached.",
+        self.ADapi.log(f"{question}: {question.fallback}. The daily limit of {limit} questions is reached.",
                        level='WARNING')
         if not self._limit_notified:
             self._limit_notified = True

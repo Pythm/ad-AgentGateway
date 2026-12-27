@@ -10,6 +10,8 @@ An app sends a question with the choices it accepts. The gateway asks your agent
 
 Example: [ElectricalManagement](https://github.com/Pythm/ad-ElectricalManagement) sees that a car does not start to charge in the middle of the night. The agent can look in your calendar and decide if this is worth a critical notification, a normal one, or none. [ModeManagement](https://github.com/Pythm/ad-ModeManagement) 0.4.0 or later can ask if a triggered alarm sensor, or a door that did not lock, is critical.
 
+An app can also send a question in free text and get a text back. [`ask_agent`](https://github.com/Pythm/Pythm_AppdaemonApps#ask_agent) in Pythm_AppdaemonApps does this with a button and a text field in Home Assistant.
+
 The gateway does nothing by itself. You need an app that uses it, and an agent with an OpenAI-compatible API (`/v1/chat/completions`), for example [Hermes Agent](https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server). A plain model server works too, but it only knows what the app sends.
 
 ---
@@ -19,7 +21,7 @@ The gateway does nothing by itself. You need an app that uses it, and an agent w
 - **The API key gives access to everything the agent can do.** For an agent with tools this often includes a terminal. Keep the key in `secrets.yaml`, and let only the AppDaemon host reach the agent's port.
 - **Plain `http` sends the key unencrypted.** Use it only on a network you trust, otherwise use `https`.
 - **The question is sent to the agent, and on to the model provider it uses.** It holds what the app knows, for example sensor states and the notification text.
-- **Text in the question can influence the agent.** The gateway limits what the calling app does: only a choice the app offered, with values inside its limits. It does not limit what the agent does with its own tools.
+- **Text in the question can influence the agent.** The gateway limits what the calling app does: only a choice the app offered, with values inside its limits. An answer in free text has no such limit, so an app should only show it. The gateway does not limit what the agent does with its own tools.
 
 ---
 
@@ -93,7 +95,7 @@ Only list an app under `dependencies` when it exists in your configuration, othe
 | `notify_app` | No | *None* | Name of the app that sends notifications. |
 | `notify_receiver` | No | *None* | Who gets the gateway's own notifications. Names in the notify app, or notify services without one. |
 | `HASS_namespace` | No | `default` | Home Assistant namespace for the notify services. |
-| `options` | No | *None* | `dry_run`: ask the agent and log the answer, but give the app its default. |
+| `options` | No | *None* | `dry_run`: ask the agent and log the answer, but give the app its default. An app that asks in free text gets no answer. |
 
 `log: <name>` is AppDaemon's own setting and sends the log lines to one of your user logs. Every question gives one line.
 
@@ -231,6 +233,25 @@ A valid answer can then give `decision` `'set_temperature'` and `extra['values']
 | `option` | `options`, a list of texts | One of the options |
 | `on_off` | | `on` or `off` |
 | `time` | | `HH:MM`, 24-hour |
+
+### Ask in free text
+
+`ask(source, text, callback, max_length=None, timeout_seconds=None)` sends a text as it is, for example a question a person wrote, and gives the answer as text. The queue, the timeout and the daily limit are the same as for `request`, and it raises the same errors.
+
+```python
+def callback(answer, extra):
+    if answer is None:
+        self.ADapi.log(f"No answer: {extra['reason']}")
+    else:
+        self.ADapi.log(answer)
+
+gateway.ask(source=self.name, text='When is the next bin collection?', callback=callback, max_length=255)
+```
+
+- `callback` is called once, in the thread of the gateway. `answer` is `None` when there is no answer, and with `dry_run`.
+- `max_length` asks the agent for a shorter answer. The answer can still be longer, and the gateway does not cut it.
+- The text is an instruction to the agent, with all the tools it has. Only send text from people you trust with that, never text from outside, like an e-mail.
+- Show the answer, do not act on it. Use `request` when your app must do something.
 
 ---
 

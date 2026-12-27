@@ -38,6 +38,12 @@ Reply with exactly one JSON object and nothing else:
 
 The app carries out the decision itself when it has your reply."""
 
+ASK_PROMPT = """\
+A person asks you something through a text field in a home automation system. The user message is what they wrote.
+
+- Reply with the answer only, as plain text in the language of the question. No Markdown, no heading.
+- They can not answer you here, so do not ask back. Say what is missing when you can not answer."""
+
 
 class AnswerError(ValueError):
     """ The agent's answer can not be used. """
@@ -112,6 +118,25 @@ def build_user_message(request_id: str, source: str, kind: str, context: dict, c
         return json.dumps(request, default=str, ensure_ascii=False)
     except (TypeError, ValueError, RecursionError) as e:
         raise ValueError(f"context can not be written as JSON: {e}") from None
+
+
+def check_ask(source: Any, text: Any, max_length: Any = None) -> None:
+    """ Raises ValueError when the calling app used wrong arguments. """
+    if not isinstance(source, str) or not source:
+        raise ValueError("source must be a text")
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("text must be a text")
+    if max_length is not None and (isinstance(max_length, bool) or not isinstance(max_length, int) or max_length < 1):
+        raise ValueError("max_length must be a whole number above 0")
+
+
+def build_ask_prompt(request_id: str, max_length: int | None = None) -> str:
+    """ The system message for a question in free text. The request id is here and not in the question, which is
+        sent as it was written. It keeps two identical questions apart, see build_user_message. """
+    prompt = ASK_PROMPT
+    if max_length is not None:
+        prompt += f"\n- The field has room for {max_length} characters. Keep the whole reply shorter than that."
+    return f"{prompt}\n\nRequest id: {request_id}"
 
 
 # ----------------------------------------------------------------------------------------------- answer
@@ -196,6 +221,13 @@ def parse_answer(content: str, choices, values: dict | None = None) -> tuple[str
     if isinstance(reason, str) and reason.strip():
         extra['reason'] = one_line(reason, REASON_MAX)
     return decision, extra
+
+
+def parse_text(content: str) -> str:
+    """ The answer to a question in free text. """
+    if len(content) > CONTENT_MAX:
+        raise AnswerError("the answer is too long")
+    return content.strip()
 
 
 def one_line(value: Any, length: int) -> str:

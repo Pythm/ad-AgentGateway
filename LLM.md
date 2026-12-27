@@ -6,6 +6,8 @@ Read this with [README.md](README.md). The general workflow (backup first, one a
 
 Other AppDaemon apps call `request(...)` on this app with a list of choices. It asks an agent over an OpenAI-compatible API, validates the answer and calls the app back. It controls nothing, reads no entities and fires no events. It is only useful together with an app that calls it, for example [ElectricalManagement](https://github.com/Pythm/ad-ElectricalManagement) (`kind` `charge_error`) or [ModeManagement](https://github.com/Pythm/ad-ModeManagement) 0.4.0 or later (`sensor_triggered`, `door_not_locked`). Both name this app in their key `agent_gateway`.
 
+Apps can also call `ask(...)` with a question in free text and get a text back, for example [`ask_agent`](https://github.com/Pythm/Pythm_AppdaemonApps#ask_agent). The text comes from a person and is an instruction to the agent, unlike `context` in `request`, which is data. The answer is for showing, not for acting on.
+
 ## Config (apps.yaml)
 
 ```yaml
@@ -53,7 +55,7 @@ Unknown keys are ignored. An invalid value stops the app with one ERROR that nam
 - The time in the queue counts against the timeout. `timeout_minutes` is at most 18 because callers can give up after 20 minutes. A caller can ask for a shorter time with `timeout_seconds`.
 - The callback runs in the gateway's thread. The caller hands it over with `run_in(..., 0)`.
 - A reload drops pending questions without a callback. Callers that must act have a timer of their own.
-- Exactly one JSON object with a `decision` is accepted. Text or a code block around it is fine. Two decisions are invalid.
+- For `request`, exactly one JSON object with a `decision` is accepted. Text or a code block around it is fine. Two decisions are invalid.
 - `finish_reason` `error` and `cancelled` are failures. `length` is judged by the answer itself.
 - The gateway's own two notifications (daily limit, 3 questions without a valid answer) wait for the daytime with `notify_mobiles` 0.4.0 or newer (`deliver='daytime'`). An older version and the Home Assistant notify services send them at once.
 - The gateway sends text only. For a picture, the calling app gives the camera entity and the path of a saved snapshot, and the agent fetches it itself. The user tells the agent how, in the agent: `context={'camera': 'camera.driveway', 'snapshot': '/local/snapshots/driveway.jpg', 'message': text}`.
@@ -64,9 +66,9 @@ Unknown keys are ignored. An invalid value stops the app with one ERROR that nam
 
 | File | Content |
 |---|---|
-| `apps/AgentGateway/agentGateway.py` | The app: `request()`, queue, timers, HTTP call, notifications |
+| `apps/AgentGateway/agentGateway.py` | The app: `request()`, `ask()`, queue, timers, HTTP call, notifications |
 | `apps/AgentGateway/agentGateway_config.py` | The configuration keys, defaults and limits |
-| `apps/AgentGateway/agentGateway_answer.py` | The prompt, the request checks and the answer validation |
+| `apps/AgentGateway/agentGateway_answer.py` | The prompts, the request checks and the answer validation |
 
 ## Log lines
 
@@ -76,6 +78,8 @@ Unknown keys are ignored. An invalid value stops the app with one ERROR that nam
 | `<app> asked '<kind>': <decision> after <n> s. Reason: ...` (INFO) | A valid answer. `Values:` and `New text:` are added when the agent gave them. |
 | `dry_run: <app> asked '<kind>': would have chosen <decision> ...` (INFO) | A valid answer that was only logged. |
 | `<app> asked '<kind>': <default> (default) after <n> s. No valid answer: <why>` (WARNING) | The app got its default. `no answer in time`: the timeout. `HTTP status 401`: wrong key. `ConnectionRefusedError` or a timeout: wrong address, a firewall, or the agent is down. |
+| `<app> asked a question: answered after <n> s. Answer: ...` (INFO) | The answer to a question in free text, at most 1000 characters of it. |
+| `<app> asked a question: no answer after <n> s. No valid answer: <why>` (WARNING) | As above, for a question in free text. |
 | `... The daily limit of <n> questions is reached.` (WARNING) | Raise `max_requests_per_day`, or find the app that asks too often. |
 | `Not started, the configuration has errors. <key>: ...` (ERROR) | Fix the key. |
 | `Unknown option '<x>' is ignored.` (WARNING) | A typo under `options`. |
