@@ -8,7 +8,7 @@
 
 An app sends a question with the choices it accepts. The gateway asks your agent, checks the answer and gives it back. **The app does the acting, never the gateway**, and without a valid answer the app uses its own default.
 
-Example: [ElectricalManagement](https://github.com/Pythm/ad-ElectricalManagement) sees that a car does not start to charge in the middle of the night. The agent can look in your calendar and decide if this is worth a critical notification, a normal one, or none.
+Example: [ElectricalManagement](https://github.com/Pythm/ad-ElectricalManagement) sees that a car does not start to charge in the middle of the night. The agent can look in your calendar and decide if this is worth a critical notification, a normal one, or none. [ModeManagement](https://github.com/Pythm/ad-ModeManagement) 0.4.0 or later can ask if a triggered alarm sensor, or a door that did not lock, is critical.
 
 The gateway does nothing by itself. You need an app that uses it, and an agent with an OpenAI-compatible API (`/v1/chat/completions`), for example [Hermes Agent](https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server). A plain model server works too, but it only knows what the app sends.
 
@@ -72,10 +72,10 @@ agent_gateway:
     - dry_run
 ```
 
-Only list an app under `dependencies` when it exists in your configuration, otherwise apps can fail to start.
+Only list an app under `dependencies` when it exists in your configuration, otherwise apps can fail to start, and there may be no error in the log.
 
-4. Name the gateway in the app that asks. For ElectricalManagement that is `agent_gateway: agent_gateway`, and the same name under `dependencies`.
-5. Tell the **agent** what matters to you, for example when it may wake you. The gateway has no setting for this: it sends the question and the reply format, nothing else. An agent often decides from the question alone, so say it when it must look somewhere first, for example: "When an app asks about `charge_error`, check my calendar for tomorrow before you decide."
+4. Name the gateway in the app that asks. For ElectricalManagement and ModeManagement that is `agent_gateway: agent_gateway`, and the same name under `dependencies`.
+5. Tell the **agent** what matters to you, for example when it may wake you. The gateway has no setting for this: it sends the question and the reply format, nothing else. An agent often decides from the question alone, so say it when it must look somewhere first, for example: "When an app asks about `charge_error`, check my calendar for tomorrow before you decide." When the question has a camera picture, tell it to look at the picture first. ModeManagement has [a text you can copy](https://github.com/Pythm/ad-ModeManagement#-let-an-ai-agent-decide-what-is-critical).
 6. Read the answers in the log. Remove `dry_run` when you trust them.
 
 ---
@@ -201,7 +201,7 @@ gateway.request(
 
 - Save the snapshot before you ask. A picture the agent takes later can miss what happened.
 - `/local/...` is the `www` folder of Home Assistant. Anyone who can reach Home Assistant and knows the path can open the file without logging in.
-- The agent needs the address of your Home Assistant and a tool that can fetch and see pictures. Tell it in its own instructions to look at the picture before it decides.
+- The path has no host. The agent needs the address of your Home Assistant and a tool that can fetch and see pictures. Tell it in its own instructions to look at the picture before it decides.
 - Do not let an important alert wait for the answer. Send the normal notification first, and send it again as critical if the agent says so.
 
 ### Ask for values

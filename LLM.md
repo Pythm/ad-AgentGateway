@@ -4,7 +4,7 @@ Read this with [README.md](README.md). The general workflow (backup first, one a
 
 ## What the app does
 
-Other AppDaemon apps call `request(...)` on this app with a list of choices. It asks an agent over an OpenAI-compatible API, validates the answer and calls the app back. It controls nothing, reads no entities and fires no events. It is only useful together with an app that calls it, for example [ElectricalManagement](https://github.com/Pythm/ad-ElectricalManagement) (`agent_gateway`).
+Other AppDaemon apps call `request(...)` on this app with a list of choices. It asks an agent over an OpenAI-compatible API, validates the answer and calls the app back. It controls nothing, reads no entities and fires no events. It is only useful together with an app that calls it, for example [ElectricalManagement](https://github.com/Pythm/ad-ElectricalManagement) (`kind` `charge_error`) or [ModeManagement](https://github.com/Pythm/ad-ModeManagement) 0.4.0 or later (`sensor_triggered`, `door_not_locked`). Both name this app in their key `agent_gateway`.
 
 ## Config (apps.yaml)
 
@@ -34,8 +34,9 @@ Unknown keys are ignored. An invalid value stops the app with one ERROR that nam
 ## ALWAYS ask the user
 
 - The URL and the model name of the agent. `{url}/models` lists the names. Never guess an address.
-- Who gets the notifications about failures and the daily limit. With `notify_app` the names must match a `person` in that app: a name that matches nobody is dropped without a log line.
+- Who gets the notifications about failures and the daily limit. With `notify_app` the names must match a `person` in that app: a name that matches nobody gets nothing. `notify_mobiles` 0.4.0 or newer logs a WARNING the first time, an older version logs nothing.
 - Which apps may ask the agent. Add `agent_gateway` only to those.
+- What they count as critical for each `kind`, so they can write it in the agent's own instructions. With a camera picture the instruction starts with "look at the picture first", and the agent needs the address of Home Assistant, because the snapshot path has no host.
 - Whether they know that the API key gives access to all the agent's tools, often including a terminal, and that the questions go to the agent's model provider.
 
 ## Rules for the assistant
@@ -49,7 +50,7 @@ Unknown keys are ignored. An invalid value stops the app with one ERROR that nam
 ## Behaviour to know, do not "fix"
 
 - No retry. The agent can have acted on the question already.
-- The time in the queue counts against the timeout. `timeout_minutes` is at most 18 because callers can give up after 20 minutes.
+- The time in the queue counts against the timeout. `timeout_minutes` is at most 18 because callers can give up after 20 minutes. A caller can ask for a shorter time with `timeout_seconds`.
 - The callback runs in the gateway's thread. The caller hands it over with `run_in(..., 0)`.
 - A reload drops pending questions without a callback. Callers that must act have a timer of their own.
 - Exactly one JSON object with a `decision` is accepted. Text or a code block around it is fine. Two decisions are invalid.
