@@ -54,6 +54,8 @@ Unknown keys are ignored. An invalid value stops the app with one ERROR that nam
 - A reload drops pending questions without a callback. Callers that must act have a timer of their own.
 - Exactly one JSON object with a `decision` is accepted. Text or a code block around it is fine. Two decisions are invalid.
 - `finish_reason` `error` and `cancelled` are failures. `length` is judged by the answer itself.
+- The gateway's own two notifications (daily limit, 3 questions without a valid answer) wait for the daytime with `notify_mobiles` 0.4.0 or newer (`deliver='daytime'`). An older version and the Home Assistant notify services send them at once.
+- The gateway sends text only. For a picture, the calling app gives the camera entity and the path of a saved snapshot, and the agent fetches it itself. The user tells the agent how, in the agent: `context={'camera': 'camera.driveway', 'snapshot': '/local/snapshots/driveway.jpg', 'message': text}`.
 - `dry_run` questions count towards the daily limit and the failure count.
 - Open calls are closed with `socket.shutdown()`. `close()` alone does not wake the waiting thread, and AppDaemon would then hang when it stops.
 

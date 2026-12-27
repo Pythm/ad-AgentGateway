@@ -112,6 +112,7 @@ Only list an app under `dependencies` when it exists in your configuration, othe
 | `dry_run` | The app gets its default at once. The answer is only logged. |
 
 - The two notifications are sent also when nobody is home. Without a receiver they are WARNING lines in the log.
+- With `notify_mobiles` 0.4.0 or newer as `notify_app`, the two notifications wait for the daytime. An older version and the Home Assistant notify services send them at once.
 - Every question starts a new conversation. The agent does not see earlier questions unless it remembers them itself.
 - A closed connection does not always stop the agent. It can finish its work, but the answer is not used.
 - Redirects are not followed, and proxy settings from environment variables are not used.
@@ -176,6 +177,32 @@ class WindowReminder(ad.ADBase):
 
 - Wrong arguments raise `ValueError`, and a gateway that is not running raises `RuntimeError`. Catch both and use your default.
 - After a reload of the gateway, the callback of a pending question never comes. If your app must act, start a timer of its own, longer than 18 minutes.
+
+### Let the agent look at a picture
+
+The gateway sends text only. Give the camera entity and the path of a saved snapshot in `context`, and the agent fetches the picture itself.
+
+```python
+gateway.request(
+    source=self.name,
+    kind='motion_while_away',
+    context={
+        'sensor': 'binary_sensor.driveway_motion',
+        'camera': 'camera.driveway',
+        'snapshot': '/local/snapshots/driveway.jpg',
+        'message': 'Motion in the driveway.',
+    },
+    choices=['notify_critical', 'notify_normal'],
+    default='notify_normal',
+    callback=callback,
+    timeout_seconds=90,
+)
+```
+
+- Save the snapshot before you ask. A picture the agent takes later can miss what happened.
+- `/local/...` is the `www` folder of Home Assistant. Anyone who can reach Home Assistant and knows the path can open the file without logging in.
+- The agent needs the address of your Home Assistant and a tool that can fetch and see pictures. Tell it in its own instructions to look at the picture before it decides.
+- Do not let an important alert wait for the answer. Send the normal notification first, and send it again as critical if the agent says so.
 
 ### Ask for values
 

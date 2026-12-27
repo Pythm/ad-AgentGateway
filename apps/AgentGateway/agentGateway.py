@@ -337,7 +337,7 @@ class AgentGateway(ad.ADBase):
                          f"Last error: {error}")
 
     def _notify(self, message: str) -> None:
-        """ Sends to notify_receiver, also when nobody is home. """
+        """ Sends to notify_receiver, also when nobody is home. A notify app can hold it until the daytime. """
         title = "Agent gateway"
         data = {'clickAction': 'noAction'}
         try:
@@ -349,7 +349,7 @@ class AgentGateway(ad.ADBase):
                     return
                 notify_app.send_notification(
                     message=message, message_title=title, message_recipient=self.cfg.notify_receiver,
-                    also_if_not_home=True, data=data,
+                    also_if_not_home=True, deliver='daytime', data=data,
                 )
                 return
             if not self.cfg.notify_receiver:
